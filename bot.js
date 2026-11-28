@@ -181,8 +181,61 @@ async function registerCommands() {
   console.log(`Registered ${commands.length} global slash commands.`);
 }
 
-client.once("ready", () => {
+async function updateDaily3pmMessages() {
+  const zone = "America/New_York";
+  const target = DateTime.now().setZone(zone).set({
+    hour: 15, minute: 0, second: 0, millisecond: 0
+  });
+  const timestamp = Math.floor(target.toSeconds());
+  const messageText = `my 3 pm is your <t:${timestamp}:t>`;
+
+  for (const guild of client.guilds.cache.values()) {
+    try {
+      let channel = guild.channels.cache.find(
+        item => item.name === "time-converter" && item.isTextBased() && item.guild
+      );
+      if (!channel) {
+        channel = await guild.channels.create({
+          name: "time-converter",
+          type: 0,
+          topic: "Daily 3 PM Eastern time converted to your local time."
+        });
+      }
+
+      const messages = await channel.messages.fetch({ limit: 100 });
+      const previous = messages.find(
+        message => message.author.id === client.user.id &&
+          message.content.startsWith("my 3 pm is your ")
+      );
+
+      if (previous) {
+        await previous.edit(messageText);
+      } else {
+        await channel.send({ content: messageText, allowedMentions: { parse: [] } });
+      }
+    } catch (error) {
+      console.error(`Could not update #time-converter in ${guild.name}:`, error);
+    }
+  }
+}
+
+function scheduleDaily3pmUpdate() {
+  const zone = "America/New_York";
+  const now = DateTime.now().setZone(zone);
+  let next = now.set({ hour: 15, minute: 0, second: 0, millisecond: 0 });
+  if (next <= now) next = next.plus({ days: 1 });
+
+  const delay = Math.max(1000, next.toMillis() - DateTime.now().toMillis());
+  setTimeout(async () => {
+    await updateDaily3pmMessages();
+    scheduleDaily3pmUpdate();
+  }, delay);
+}
+
+client.once("ready", async () => {
   console.log(`Logged in as ${client.user.tag}`);
+  await updateDaily3pmMessages();
+  scheduleDaily3pmUpdate();
 });
 
 client.on("interactionCreate", async interaction => {
